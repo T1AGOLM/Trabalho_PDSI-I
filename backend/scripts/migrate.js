@@ -73,6 +73,21 @@ async function main() {
     }
   }
 
+  // A migração 005 cria o papel da aplicação com uma senha local fixa.
+  // Sincroniza com DB_PASSWORD para a implantação não ficar com a senha de
+  // demonstração (ou com uma senha diferente da configurada no Compose).
+  const papel = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [config.db.user])
+  if (papel.rowCount) {
+    const { rows: comandos } = await client.query(
+      "SELECT format('ALTER ROLE %I PASSWORD %L', $1::text, $2::text) AS sql",
+      [config.db.user, config.db.password],
+    )
+    await client.query(comandos[0].sql)
+    console.log(`  · senha do papel ${config.db.user} sincronizada com DB_PASSWORD`)
+  } else {
+    console.warn(`  ! papel ${config.db.user} não existe; confira DB_USER e as permissões.`)
+  }
+
   // Um resumo do que foi criado, útil para conferir rapidamente.
   const tabelas = await client.query(
     `SELECT table_name FROM information_schema.tables

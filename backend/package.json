@@ -18,6 +18,8 @@
     "smoke": "node scripts/smoke-test.js",
     "e2e": "node scripts/e2e-front.js",
     "verificar": "npm run test && npm run reset && node scripts/test-db.js && node scripts/smoke-test.js && node scripts/e2e-front.js",
+    "backup": "node scripts/backup.js",
+    "criar-gestor": "node scripts/criar-gestor.js",
     "dicionario": "node scripts/gerar-dicionario.js"
   },
   "dependencies": {
@@ -30,6 +32,7 @@
     "express-rate-limit": "^8.7.1",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^6.10.1",
     "pdfkit": "^0.20.2",
     "pg": "^8.13.1",
     "pino": "^10.4.0",

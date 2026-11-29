@@ -78,7 +78,7 @@ test('gestão integrada: painel, configurações, relatórios, inativação e ob
   venda = await chamar('/vendas', gestor.token, { desconto:10, itens:[{ produtoId:produto.id, quantidade:1, precoUnitario:133.45 }], pagamentos:[{ formaPagamento:'PIX', valor:123.45 }] })
   const painel = await chamar('/dashboard', gestor.token)
   assert.ok(Math.abs(painel.faturamento.hoje - antes.faturamento.hoje - 123.45) < 0.001)
-  assert.equal(painel.serie.length, 7)
+  assert.equal(painel.serie.length, 30)
   assert.ok(Math.abs(painel.serie.at(-1).faturamento - painel.faturamento.hoje) < 0.001)
   await page.goto(FRONT+'/#/dashboard', { waitUntil:'networkidle0' })
   await page.waitForFunction(nome => document.querySelector('.page-head').innerText.includes(nome), {}, original.nome)

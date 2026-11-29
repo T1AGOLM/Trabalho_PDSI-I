@@ -43,10 +43,10 @@
 
 ## 3. Frontend ↔ backend
 
-- `Prototipo_navegavel/src/api.ts` é a única ponte de rede: `fetch` com `credentials: 'include'`, renovação automática de 401 e `ApiError` centralizados.
-- `Prototipo_navegavel/src/data.ts` mantém o `db` no mesmo formato de objeto do protótipo (telas continuam lendo `db.clientes`, `db.agendamentos` etc. de forma síncrona; a origem é o PostgreSQL).
-- `Prototipo_navegavel/vite.config.ts` proxya `/api` para `http://localhost:3333`, preservando o cookie `httpOnly` de primeira parte (sem CORS no navegador).
-- `Prototipo_navegavel/src/App.tsx` protege as rotas por perfil (`PROFILE_GUARDS`) e carrega os dados via `carregarDados(sessao)`.
+- `frontend/src/api.ts` é a única ponte de rede: `fetch` com `credentials: 'include'`, renovação automática de 401 e `ApiError` centralizados.
+- `frontend/src/data.ts` mantém o `db` no mesmo formato de objeto do protótipo (telas continuam lendo `db.clientes`, `db.agendamentos` etc. de forma síncrona; a origem é o PostgreSQL).
+- `frontend/vite.config.ts` proxya `/api` para `http://localhost:3333`, preservando o cookie `httpOnly` de primeira parte (sem CORS no navegador).
+- `frontend/src/App.tsx` protege as rotas por perfil (`PROFILE_GUARDS`) e carrega os dados via `carregarDados(sessao)`.
 - As três telas com escrita real foram conferidas:
   - `CliAgendar.tsx` → `agenda/horarios-livres` e `agendamentos.criar` (RN01/RN08/RN12 no banco)
   - `CliAgendamentos.tsx` → `agendamentos.cancelar` e `avaliacoes.criar` → `sincronizar()`
@@ -56,7 +56,7 @@
 
 ## 4. Build e type-check
 
-- `Prototipo_navegavel` → `npx tsc -b --noEmit`: **sem erros** (TS 5.x, strict).
+- `frontend` → `npx tsc -b --noEmit`: **sem erros** (TS 5.x, strict).
 - `vite build` disponível via `npm run build`.
 
 ---

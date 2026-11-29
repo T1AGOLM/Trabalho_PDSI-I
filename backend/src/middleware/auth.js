@@ -170,16 +170,21 @@ export const opcoesDoCookie = (segundos) => ({
   sameSite: 'lax',
   domain: config.http.cookie.domain,
   path: '/',
-  maxAge: segundos * 1000,
+  ...(segundos === undefined ? {} : { maxAge: segundos * 1000 }),
 })
 
-/** Aplica os dois cookies de sessão na resposta. */
-export function gravarCookies(res, { token, refreshToken, expiraEmSegundos }) {
+/**
+ * Aplica os dois cookies de sessão na resposta.
+ *
+ * `persistente: false` (login sem "manter sessão") grava o refresh token
+ * como cookie de sessão do navegador: ele desaparece ao fechar o navegador.
+ */
+export function gravarCookies(res, { token, refreshToken, expiraEmSegundos }, persistente = true) {
   res.cookie(config.http.cookie.name, token, opcoesDoCookie(expiraEmSegundos))
   res.cookie(
     config.http.cookie.refreshName,
     refreshToken,
-    opcoesDoCookie(Math.floor(duracaoSegura(config.auth.jwtRefreshExpiresIn))),
+    opcoesDoCookie(persistente ? Math.floor(duracaoSegura(config.auth.jwtRefreshExpiresIn)) : undefined),
   )
 }
 

@@ -198,12 +198,22 @@ export async function encerrarSessao({ refreshToken, sessaoAccess }) {
 /**
  * Limpeza da tabela: remove tokens vencidos ou revogados há mais de 30
  * dias. Chamada pelo agendador (não é por requisição).
+ *
+ * A limpeza roda por tenant: o RLS de `refresh_token` é FORÇADO e não há
+ * sessão na tarefa de background. Sem o `SET LOCAL` de um tenant,
+ * `current_setting('app.petshop_id', true)` chega vazio e o cast para
+ * bigint quebra o ciclo inteiro.
  */
 export async function limparTokensAntigos() {
-  const { rowCount } = await query(
-    `DELETE FROM refresh_token
-      WHERE expira_em < now() - interval '30 days'
-         OR (revogado_em IS NOT NULL AND revogado_em < now() - interval '30 days')`,
-  )
-  return rowCount
+  const { rows: tenants } = await query('SELECT id FROM petplus_petshops_ativos()')
+  let removidos = 0
+  for (const { id } of tenants) {
+    const { rowCount } = await withTransaction({ tenantId: id }, (db) => db.query(
+      `DELETE FROM refresh_token
+        WHERE expira_em < now() - interval '30 days'
+           OR (revogado_em IS NOT NULL AND revogado_em < now() - interval '30 days')`,
+    ))
+    removidos += rowCount
+  }
+  return removidos
 }

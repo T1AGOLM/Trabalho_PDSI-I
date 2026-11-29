@@ -12,7 +12,7 @@ Este README apresenta a visão geral. Os outros três documentam a operação de
 |---|---|
 | [Banco de dados](Banco_de_Dados/README.md) | Modelo, migrações, configuração do PostgreSQL e compatibilidade com o histórico legado. |
 | [Backend](backend/README.md) | Arquitetura da API, configuração, autenticação, segurança e testes de integração. |
-| [Frontend](Prototipo_navegavel/README.md) | Execução da interface, perfis, telas ajustadas e limitações de uso. |
+| [Frontend](frontend/README.md) | Execução da interface, perfis, telas ajustadas e limitações de uso. |
 
 ## Estrutura do projeto
 
@@ -20,7 +20,9 @@ Este README apresenta a visão geral. Os outros três documentam a operação de
 |---|---|
 | `Banco_de_Dados/` | Modelo de dados, diagramas, dicionário e arquivos SQL. |
 | `backend/` | API, serviços, repositórios, scripts e testes. |
-| `Prototipo_navegavel/` | Interface, cliente HTTP e testes do navegador. |
+| `frontend/` | Interface React, cliente HTTP, ícones, política de privacidade e testes do navegador. |
+| `Dockerfile` / `docker-compose.yml` | Imagem de produção e stack com PostgreSQL. |
+| `.github/workflows/ci.yml` | Pipeline de testes unitários e build da interface. |
 | `Diagramas/` e `Documentação/` | Materiais de especificação e modelagem da equipe. |
 
 ## Execução em ambiente local
@@ -35,7 +37,7 @@ Os comandos abaixo são para PowerShell, a partir da raiz do repositório. Utili
 ```powershell
 cd .\backend
 npm ci
-cd ..\Prototipo_navegavel
+cd ..\frontend
 npm ci
 cd ..
 ```
@@ -57,7 +59,7 @@ npm start
 Terminal 2 — interface, também a partir da raiz:
 
 ```powershell
-cd .\Prototipo_navegavel
+cd .\frontend
 npm run dev
 ```
 
@@ -68,6 +70,23 @@ Invoke-RestMethod 'http://localhost:3333/api/health'
 ```
 
 A porta publicada do Docker deve coincidir com `DB_PORT`. No ambiente examinado, o PostgreSQL do projeto usa `localhost:5433`; o valor de exemplo no `.env.example` é `5432` e deve ser ajustado quando necessário.
+
+## Implantação em produção
+
+O backend serve o build do frontend na mesma origem (`SERVE_FRONTEND=true`), o que mantém o cookie de sessão como cookie de primeira parte e dispensa CORS no navegador.
+
+1. Copie `.env.production.example` para `.env` e preencha segredos, domínio e credenciais SMTP.
+2. Suba a stack: `docker compose up -d --build`.
+3. Aplique as migrações uma única vez: `docker compose exec app npm run migrate`.
+4. Crie o primeiro gestor: `docker compose exec app npm run criar-gestor -- --email=gestor@dominio.com --nome="Nome" --senha="SenhaForte1"` (informe também `--petshop`, `--cnpj` e `--petshop-email` na primeira unidade).
+5. **Não execute `npm run seed` em produção**: ele cria contas de demonstração.
+6. Publique atrás de HTTPS (proxy reverso) e mantenha `COOKIE_SECURE=true`.
+
+O processo recusa iniciar em produção com `JWT_SECRET` fraco, cookie sem HTTPS, CORS aberto ou log não estruturado. Senhas usam bcrypt com custo configurável; sessões usam JWT curto + refresh token rotativo em cookie httpOnly; login, cadastro e recuperação têm limite de tentativas.
+
+Para e-mail transacional, use as credenciais SMTP de um provedor (Resend, SendGrid, Mailgun, Amazon SES ou equivalente). Em desenvolvimento, `EMAIL_TRANSPORT=console` ou `arquivo` registra a mensagem localmente; em produção, `EMAIL_TRANSPORT=smtp` entrega de verdade.
+
+Backups: `npm run backup` gera um dump `pg_dump` em `backend/var/backups`; restaure com `pg_restore` conforme a mensagem do script. Agende a rotina no host e guarde o arquivo fora do servidor da aplicação.
 
 ## Ajustes realizados
 
@@ -96,21 +115,23 @@ Esses ajustes possuem dependências entre os módulos; a revisão funcional deve
 
 ## Validação dos ajustes
 
-Resultados registrados durante a revisão de 09/11/2026. Não representam uma execução automática a cada abertura deste documento.
+Resultados registrados em 09/11/2026 e revalidados em 29/11/2026 para os testes unitários e o build. Não representam uma execução automática a cada abertura deste documento.
 
 | Verificação | Resultado registrado | Ambiente e limite |
 |---|---|---|
-| Unitários do backend | 94 aprovados | Incluem validação HTTP e 7 casos de transação dos fluxos essenciais com falhas injetadas. |
-| Módulos do frontend | 8 aprovados | Código real com rede simulada. |
+| Unitários do backend | 97 aprovados | Incluem validação HTTP, 7 casos de transação e a cifra da fila de recuperação. |
+| Módulos do frontend | 11 aprovados | Código real com rede simulada. |
 | Navegador com API simulada | 1 suíte aprovada | Inclui login manual, troca de conta, campos nulos e consulta por data. |
 | Segurança com PostgreSQL | 6 casos aprovados | Cópia exclusiva de testes; inclui reaplicação da migração. |
 | Regras do banco | 33 verificações aprovadas | Cópia exclusiva de testes. |
 | API — smoke | 87 verificações aprovadas | Servidor real conectado à cópia de testes. |
 | Navegador integrado geral | 31 verificações aprovadas | Fluxos de login, agenda, PDV, estoque e sessão na cópia. |
 | Navegador integrado das agendas | 1 caso aprovado | Reserva pelo cliente, visibilidade e persistência das ações. |
-| TypeScript e compilação | Aprovados na revisão | TypeScript e Vite programático executados separadamente devido a restrição de caminhos do ambiente de revisão. |
+| TypeScript e compilação | Aprovados | `npm run build` no `frontend/` (`tsc -b` + `vite build`). |
+| Unitários após ajustes de lançamento | 97 aprovados | Incluem configuração de produção, recuperação cifrada na fila e contrato OpenAPI. |
+| Servidor estático | Índice, rota SPA e 404 de API conferidos | `SERVE_FRONTEND=true` sobre o build do Vite. |
 
-As verificações com dublês não substituem as integrações com PostgreSQL. Consulte os comandos e pré-condições nos READMEs dos módulos. `npm run reset` e `npm run verificar`, no backend, recriam o banco e não devem ser usados como rotina de validação de uma base compartilhada.
+As verificações com dublês não substituem as integrações com PostgreSQL. Em 29/11/2026, as suítes com banco não foram reexecutadas porque não havia PostgreSQL nem Docker em execução no ambiente; os números de integração acima são os da revisão anterior. Consulte os comandos e pré-condições nos READMEs dos módulos. `npm run reset` e `npm run verificar`, no backend, recriam o banco e não devem ser usados como rotina de validação de uma base compartilhada.
 
 ## Artefatos acadêmicos
 
@@ -147,9 +168,10 @@ Validação deste conjunto em 09/11/2026: 94 unitários do backend, 11 do fronte
 
 ## Limitações e pendências
 
-- O envio real de e-mail não está configurado; os transportes locais não entregam o link de recuperação.
+- O envio real de e-mail exige credenciais SMTP válidas; sem elas, recuperação e lembretes ficam nos transportes locais.
 - O sistema lista agendamentos confirmados, mas não possui controle de chegada/check-in.
-- Ações de privacidade e gestão de backups pela interface ainda precisam ser implementadas e verificadas.
+- Notificações push (RF22, prioridade *Could*) não foram implementadas; os avisos usam e-mail.
+- A gestão de backups é feita por script no servidor, não pela interface; a exportação de dados do titular está em Meu Perfil.
 - A navegação e a responsividade no celular precisam de revisão adicional.
 - Atendimentos concluídos antes deste ajuste não recebem registros de saúde retroativos automaticamente.
 

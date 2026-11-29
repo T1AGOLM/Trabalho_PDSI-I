@@ -27,7 +27,7 @@ export function resumo({ tenantId }, { de, ate } = {}) {
       )
       SELECT to_char(d.dia, 'YYYY-MM-DD') AS dia, COALESCE(v.faturamento, 0) AS faturamento,
              COALESCE(v.qtd, 0)::int AS "qtdVendas"
-        FROM generate_series(CURRENT_DATE - 6, CURRENT_DATE, interval '1 day') d(dia)
+        FROM generate_series(CURRENT_DATE - 29, CURRENT_DATE, interval '1 day') d(dia)
         LEFT JOIN vendas v ON v.dia = d.dia::date ORDER BY d.dia`, [tenantId, unidade.timezone])
     const servicos = await db.query(`SELECT nome, tipo::text, qtd_atendimentos AS "qtdAtendimentos", receita
       FROM vw_servicos_mais_vendidos WHERE petshop_id = $1 ORDER BY qtd_atendimentos DESC, receita DESC LIMIT 10`, [tenantId])

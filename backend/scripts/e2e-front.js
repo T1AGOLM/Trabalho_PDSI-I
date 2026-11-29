@@ -174,9 +174,17 @@ try {
   // `brl()` usa toLocaleString, que separa "R$" do número com espaço
   // inseparável (U+00A0). Normalizamos antes de comparar.
   const norm = (s) => (s ?? '').replace(/ /g, ' ').trim()
+  const brl = (v) => norm(new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v))
 
-  // O painel não lista nomes de clientes; ele mostra indicadores derivados
-  // de agendamentos e vendas do banco. Lemos os cards pelo DOM.
+  // O painel mostra indicadores derivados de agendamentos e vendas do banco.
+  // Comparamos com a própria API para não depender da data do seed: os
+  // valores e os nomes exibidos mudam conforme os testes executam.
+  const dashboardApi = await (await fetch(`${API}/dashboard`, {
+    headers: { Authorization: `Bearer ${antes.token}` },
+  })).json()
+  const nomesServicos = (dashboardApi.servicosMaisVendidos ?? []).map((s) => s.nome)
+
+  // Lemos os cards pelo DOM.
   const painel = await page.evaluate(() => {
     const card = (rotulo) => {
       const el = [...document.querySelectorAll('.stat-card')]
@@ -186,28 +194,27 @@ try {
         delta: el?.querySelector('.stat-delta')?.textContent?.trim() ?? null,
       }
     }
+    const cardServicos = [...document.querySelectorAll('.card')]
+      .find((c) => c.textContent?.includes('Serviços mais realizados'))
     return {
       dia: card('Faturamento do dia'),
-      ocupacao: card('Ocupação da agenda'),
-      servicoTop: [...document.querySelectorAll('.card')]
-        .some((c) => c.textContent?.includes('Serviços mais vendidos')
-          && /Banho|Tosa|Consulta/.test(c.textContent)),
+      ocupacao: card('Ocupação da semana'),
+      servicos: cardServicos?.textContent ?? '',
     }
   })
 
   await checar('serviços mais vendidos vêm dos agendamentos do banco',
-    painel.servicoTop,
-    'nomes de serviços do catálogo aparecem no painel')
+    nomesServicos.length === 0 || nomesServicos.some((n) => painel.servicos.includes(n)),
+    `serviços na API: ${nomesServicos.slice(0, 3).join(', ') || 'nenhum'}`)
 
+  const ocupacaoEsperada = `${Number(dashboardApi.ocupacao.taxaOcupacao).toLocaleString('pt-BR')}%`
   await checar('ocupação da agenda é calculada sobre os agendamentos do banco',
-    /\d+%/.test(norm(painel.ocupacao.valor)),
-    `ocupação exibida: ${norm(painel.ocupacao.valor)} (${painel.ocupacao.delta})`)
+    norm(painel.ocupacao.valor) === ocupacaoEsperada,
+    `exibido: ${norm(painel.ocupacao.valor)} · esperado: ${ocupacaoEsperada} (${painel.ocupacao.delta})`)
 
-  // O faturamento do dia tem de bater com as vendas de 12/09 no banco:
-  // #1001 (R$ 64,90) + #1002 (R$ 189,90) = R$ 254,80.
   await checar('faturamento do dia é calculado a partir das vendas do banco',
-    norm(painel.dia.valor) === 'R$ 254,80',
-    `exibido: ${norm(painel.dia.valor)} · esperado: R$ 254,80 (vendas 1001 + 1002 de 12/09)`)
+    norm(painel.dia.valor) === brl(dashboardApi.faturamento.hoje),
+    `exibido: ${norm(painel.dia.valor)} · esperado: ${brl(dashboardApi.faturamento.hoje)}`)
 
   // -------------------------------------------------------------------
   console.log('\n\x1b[1m3. Agenda — dados e criação real (RF04/RN01)\x1b[0m')
@@ -458,9 +465,13 @@ try {
       .find((c) => c.querySelector('.stat-label')?.textContent?.includes('Faturamento do dia'))
     return el?.querySelector('.stat-value')?.textContent ?? null
   })
+  const dashboardAposRecarga = await (await fetch(`${API}/dashboard`, {
+    headers: { Authorization: `Bearer ${antes.token}` },
+  })).json()
+  const diaAposRecarga = norm(new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(dashboardAposRecarga.faturamento.hoje))
   await checar('indicadores voltam do banco após o recarregamento',
-    (dadosRecarregados ?? '').replace(/ /g, ' ').trim() === 'R$ 254,80',
-    `exibido após recarregar: ${(dadosRecarregados ?? '').replace(/ /g, ' ').trim()}`)
+    (dadosRecarregados ?? '').replace(/ /g, ' ').trim() === diaAposRecarga,
+    `exibido após recarregar: ${(dadosRecarregados ?? '').replace(/ /g, ' ').trim()} · esperado: ${diaAposRecarga}`)
 
   const relevantes = errosConsole.filter((e) => {
     if (e.includes('favicon')) return false

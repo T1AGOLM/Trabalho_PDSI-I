@@ -366,7 +366,7 @@ As fontes utilizadas pertencem ao repositório Trabalho_PDSI-I. Os caminhos abai
 6. Banco de dados: arquivos SQL em Banco_de_Dados/sql/ e runner backend/scripts/migrate.js.
 7. Tarefas periódicas: backend/src/jobs/agendador.js.
 8. Observabilidade e documentação: arquivos de backend/src/observability/, backend/src/docs/openapi.js e backend/src/routes/docs.routes.js.
-9. Integração com a interface: Prototipo_navegavel/src/api.ts e Prototipo_navegavel/src/data.ts.
+9. Integração com a interface: frontend/src/api.ts e frontend/src/data.ts.
 10. Testes: arquivos de backend/tests/unit/ e scripts de verificação em backend/scripts/.
 11. Comparação documental: README.md e backend/README.md.
 
