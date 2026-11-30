@@ -13,7 +13,7 @@
     "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
     "reset": "node scripts/reset.js && node scripts/migrate.js && node scripts/seed.js",
-    "test": "node --test tests/unit/",
+    "test": "node --test \"tests/unit/*.test.js\"",
     "test:db": "node scripts/test-db.js",
     "smoke": "node scripts/smoke-test.js",
     "e2e": "node scripts/e2e-front.js",
