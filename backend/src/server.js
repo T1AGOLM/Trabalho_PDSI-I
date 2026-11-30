@@ -1,4 +1,5 @@
 import express from 'express'
+import path from 'node:path'
 import compression from 'compression'
 import cookieParser from 'cookie-parser'
 import { config } from './config/env.js'
@@ -51,6 +52,21 @@ app.use(limiteGlobal)
 
 app.use('/api', routes)
 
+// ---------------------------------------------------------------------
+// Frontend (mesma origem da API em produção)
+// ---------------------------------------------------------------------
+// Servir o build do Vite aqui mantém o cookie de sessão como cookie de
+// primeira parte e dispensa CORS. As rotas são por hash, então qualquer
+// caminho não-API devolve o index.html e o React resolve a navegação.
+if (config.http.serveFrontend) {
+  const dist = config.http.frontendDist
+  app.use(express.static(dist, { index: false, maxAge: '1h', etag: true }))
+  app.get(/^\/(?!api(?:\/|$)).*/, (req, res, next) => {
+    if (!req.accepts('html')) return next()
+    res.sendFile(path.join(dist, 'index.html'), (err) => { if (err) next(err) })
+  })
+}
+
 app.use(naoEncontrado)
 app.use(tratadorDeErros)
 
@@ -62,7 +78,7 @@ const server = app.listen(config.port, () => {
     usuarioBanco: config.db.user,
     cors: config.http.corsOrigins,
     rateLimit: config.rateLimit.enabled,
-  }, `🐾 PetPlus API em http://localhost:${config.port} (docs em /api/docs)`)
+  }, `PetPlus API em http://localhost:${config.port} (docs em /api/docs)`)
 
   iniciarAgendador()
 })

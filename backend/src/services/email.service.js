@@ -1,5 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import crypto from 'node:crypto'
+import nodemailer from 'nodemailer'
 import { config } from '../config/env.js'
 import { logger } from '../observability/logger.js'
 import { query, withTransaction } from '../db/pool.js'
@@ -13,10 +15,10 @@ import { query, withTransaction } from '../db/pool.js'
  *     grava a linha em `notificacao` (a fila). Quem envia é o agendador.
  *     Assim o cadastro responde em milissegundos e um provedor fora do ar
  *     não derruba a venda de ninguém.
- *  2. **O transporte é um detalhe substituível.** Hoje `console` (log) ou
- *     `arquivo` (caixa de saída inspecionável em `var/emails`). Trocar por
- *     SendGrid/SES/Resend é implementar `enviar` abaixo — nada mais muda,
- *     nem as chamadas, nem o banco.
+ *  2. **O transporte é um detalhe substituível.** `smtp` entrega de verdade
+ *     (produção, com as credenciais do provedor transacional); `console` e
+ *     `arquivo` ficam para desenvolvimento local. Nada mais muda, nem as
+ *     chamadas, nem o banco.
  */
 
 // ---------------------------------------------------------------------
@@ -24,6 +26,33 @@ import { query, withTransaction } from '../db/pool.js'
 // ---------------------------------------------------------------------
 
 const ASSINATURA = '\n\n—\nPetPlus · Gestão para Petshop\nEste é um aviso automático; não responda esta mensagem.'
+
+// ---------------------------------------------------------------------
+// Conteúdo sensível da fila (link de recuperação)
+// ---------------------------------------------------------------------
+
+/**
+ * A fila fica no banco e não deve guardar o token de redefinição em claro.
+ * O texto é cifrado com AES-256-GCM, usando uma chave derivada do segredo da
+ * aplicação; só o processo que envia consegue abrir.
+ */
+const chaveDaFila = () => crypto.createHash('sha256').update(`fila:${config.auth.jwtSecret}`).digest()
+
+export function cifrarConteudo(texto) {
+  const iv = crypto.randomBytes(12)
+  const cipher = crypto.createCipheriv('aes-256-gcm', chaveDaFila(), iv)
+  const dados = Buffer.concat([cipher.update(String(texto), 'utf8'), cipher.final()])
+  return `enc:v1:${iv.toString('base64url')}:${cipher.getAuthTag().toString('base64url')}:${dados.toString('base64url')}`
+}
+
+export function decifrarConteudo(texto) {
+  const valor = String(texto)
+  if (!valor.startsWith('enc:v1:')) return valor
+  const [, , iv, tag, dados] = valor.split(':')
+  const decipher = crypto.createDecipheriv('aes-256-gcm', chaveDaFila(), Buffer.from(iv, 'base64url'))
+  decipher.setAuthTag(Buffer.from(tag, 'base64url'))
+  return Buffer.concat([decipher.update(Buffer.from(dados, 'base64url')), decipher.final()]).toString('utf8')
+}
 
 /** Defesa para mensagens antigas ainda presentes na fila antes da correção. */
 export function ocultarLinkRecuperacao(texto) {
@@ -100,14 +129,53 @@ async function gravarEmArquivo({ para, assunto, texto, enviadoEm }) {
   return arquivo
 }
 
+// ---------------------------------------------------------------------
+// Transporte SMTP (provedor transacional)
+// ---------------------------------------------------------------------
+
+let transportador = null
+
+/**
+ * Um único transportador por processo (pool de conexões do nodemailer).
+ * Os dados vêm de variáveis de ambiente; nenhuma credencial fica no código.
+ */
+function obterTransportador() {
+  const smtp = config.email.smtp
+  if (!smtp.host) {
+    throw new Error('SMTP_HOST não configurado: não é possível enviar e-mails.')
+  }
+  transportador ??= nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.secure,
+    ...(smtp.user ? { auth: { user: smtp.user, pass: smtp.password ?? '' } } : {}),
+    pool: true,
+    maxConnections: 3,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+  })
+  return transportador
+}
+
 /**
  * Entrega uma mensagem. Devolve `{ destino }` quando deu certo.
  * Lançar aqui é o que faz a fila registrar a falha e tentar de novo.
  */
 export async function enviar({ para, assunto, texto }) {
   const enviadoEm = new Date().toISOString()
-  // Os transportes locais nunca devem armazenar credenciais, inclusive
-  // quando o agendador consumir uma mensagem anterior à atualização.
+
+  if (config.email.transport === 'smtp') {
+    const info = await obterTransportador().sendMail({
+      from: config.email.from,
+      to: para,
+      subject: assunto,
+      text: texto,
+    })
+    logger.info({ para, assunto, messageId: info.messageId }, 'e-mail entregue ao provedor SMTP')
+    return { destino: info.messageId ?? 'smtp' }
+  }
+
+  // Transportes locais nunca armazenam links de recuperação.
   const textoSeguro = ocultarLinkRecuperacao(texto)
 
   if (config.email.transport === 'arquivo') {
@@ -116,8 +184,7 @@ export async function enviar({ para, assunto, texto }) {
     return { destino: arquivo }
   }
 
-  // O corpo é redigido pelo logger; o transporte não entrega e-mail real.
-  logger.info({ para, assunto, texto: textoSeguro }, '📧 e-mail (transporte local, sem provedor)')
+  logger.info({ para, assunto, texto: textoSeguro }, 'e-mail (transporte local, sem provedor)')
   return { destino: 'console' }
 }
 
@@ -156,11 +223,19 @@ export async function processarFilaDoTenant(tenantId, { limite = 50 } = {}) {
 
   for (const aviso of pendentes) {
     try {
-      await enviar({ para: aviso.destinatario, assunto: `PetPlus · ${aviso.tipo.replace(/_/g, ' ')}`, texto: aviso.mensagem })
+      const conteudo = aviso.tipo === 'recuperacao_senha'
+        ? decifrarConteudo(aviso.mensagem)
+        : aviso.mensagem
+      await enviar({ para: aviso.destinatario, assunto: `PetPlus · ${aviso.tipo.replace(/_/g, ' ')}`, texto: conteudo })
+      // Depois da entrega, o conteúdo de recuperação é apagado da fila:
+      // o link dá acesso à conta e não precisa ficar retido no histórico.
       await withTransaction({ tenantId }, (db) =>
         db.query(
           `UPDATE notificacao
-              SET enviado_em = now(), tentativas = tentativas + 1, erro_envio = NULL
+              SET enviado_em = now(), tentativas = tentativas + 1, erro_envio = NULL,
+                  mensagem = CASE WHEN tipo = 'recuperacao_senha'
+                                  THEN 'Link de recuperação entregue por e-mail.'
+                                  ELSE mensagem END
             WHERE id = $1`,
           [aviso.id],
         ))

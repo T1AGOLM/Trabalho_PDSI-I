@@ -15,8 +15,8 @@ export const authRoutes = Router()
 const ipDe = (req) => req.ip ?? null
 const uaDe = (req) => String(req.headers['user-agent'] ?? '').slice(0, 200)
 
-const respostaDeSessao = (res, sessao) => {
-  gravarCookies(res, sessao)
+const respostaDeSessao = (res, sessao, persistente = true) => {
+  gravarCookies(res, sessao, persistente)
   res.json({
     token: sessao.token,
     refreshToken: sessao.refreshToken,
@@ -36,7 +36,15 @@ const respostaDeSessao = (res, sessao) => {
 authRoutes.post(
   '/login',
   limiteLogin,
-  validar({ corpo: z.object({ email: schemaEmail, senha: z.string().min(1).max(200) }) }),
+  validar({
+    corpo: z.object({
+      email: schemaEmail,
+      senha: z.string().min(1).max(200),
+      // "Manter sessão neste dispositivo": quando falso, o refresh token
+      // vira cookie de sessão e não sobrevive ao fechamento do navegador.
+      lembrarMe: z.boolean().optional(),
+    }),
+  }),
   rota(async (req, res) => {
     const sessao = await auth.login({
       email: req.body.email,
@@ -44,7 +52,7 @@ authRoutes.post(
       ip: ipDe(req),
       userAgent: uaDe(req),
     })
-    respostaDeSessao(res, sessao)
+    respostaDeSessao(res, sessao, req.body.lembrarMe !== false)
   }),
 )
 
@@ -95,14 +103,19 @@ authRoutes.post(
  */
 authRoutes.post(
   '/refresh',
-  validar({ corpo: z.object({ refreshToken: z.string().min(10).max(200).optional() }) }),
+  validar({
+    corpo: z.object({
+      refreshToken: z.string().min(10).max(200).optional(),
+      lembrarMe: z.boolean().optional(),
+    }),
+  }),
   rota(async (req, res) => {
     const sessao = await renovarSessao({
       refreshToken: lerRefreshToken(req),
       ip: ipDe(req),
       userAgent: uaDe(req),
     })
-    respostaDeSessao(res, sessao)
+    respostaDeSessao(res, sessao, req.body.lembrarMe !== false)
   }),
 )
 

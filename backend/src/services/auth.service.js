@@ -4,6 +4,7 @@ import { config } from '../config/env.js'
 import { query, withTransaction } from '../db/pool.js'
 import { ErroDeNegocio } from '../middleware/errors.js'
 import { criarSessao, revogarSessoesDoUsuario } from './sessao.service.js'
+import { modelos, cifrarConteudo } from './email.service.js'
 
 /**
  * Autenticação (RF18 / RF24 / RNF02 / RNF11).
@@ -142,11 +143,14 @@ export async function solicitarRecuperacao({ email }) {
       [usuario.petshop_id, usuario.id, tokenHash, MINUTOS_VALIDADE_RESET],
     )
 
-    const texto = 'Solicitação de recuperação de senha registrada. Link omitido por segurança; transporte local sem entrega de credencial.'
+    // O link completo fica apenas na fila até a entrega. Os transportes
+    // locais o ocultam e, após o envio por SMTP, a mensagem é apagada.
+    const { texto } = modelos.recuperacaoSenha({ nome: usuario.nome, link, validadeMinutos: MINUTOS_VALIDADE_RESET })
+    const conteudoCifrado = cifrarConteudo(texto)
     await db.query(
       `INSERT INTO notificacao (petshop_id, usuario_id, canal, tipo, destinatario, mensagem, agendado_para)
        VALUES ($1, $2, 'e-mail', 'recuperacao_senha', $3, $4, now())`,
-      [usuario.petshop_id, usuario.id, usuario.email, texto],
+      [usuario.petshop_id, usuario.id, usuario.email, conteudoCifrado],
     )
   })
 

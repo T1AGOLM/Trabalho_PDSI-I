@@ -10,6 +10,7 @@ import { estoqueRoutes } from './estoque.routes.js'
 import { vendasRoutes } from './vendas.routes.js'
 import { gestaoRoutes } from './gestao.routes.js'
 import { docsRoutes } from './docs.routes.js'
+import { privacidadeRoutes } from './privacidade.routes.js'
 
 /**
  * Montagem das rotas.
@@ -52,6 +53,7 @@ routes.use(agendaRoutes)
 routes.use(estoqueRoutes)
 routes.use(vendasRoutes)
 routes.use(gestaoRoutes)
+routes.use(privacidadeRoutes)
 
 /**
  * Caminhos efetivamente montados, no formato da especificação OpenAPI

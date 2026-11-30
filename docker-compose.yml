@@ -1,0 +1,68 @@
+# PetPlus — stack de execução (API + frontend + PostgreSQL).
+#
+# Uso:
+#   cp .env.production.example .env     # e preencha os segredos
+#   docker compose up -d --build
+#   docker compose exec app npm run migrate
+#
+# O seed (010_seed.sql) cria contas de demonstração e NÃO deve ser aplicado
+# em produção. Depois das migrações, crie o gestor com:
+#   docker compose exec app npm run criar-gestor -- --email=... --nome=... --senha=...
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-petplus}
+      POSTGRES_USER: ${DB_ADMIN_USER:-petplus}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?defina DB_ADMIN_PASSWORD no .env}
+    volumes:
+      - petplus_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_ADMIN_USER:-petplus} -d ${DB_NAME:-petplus}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3333
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-petplus}
+      DB_USER: ${DB_USER:-petplus_app}
+      DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+      DB_ADMIN_USER: ${DB_ADMIN_USER:-petplus}
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD:?defina DB_ADMIN_PASSWORD no .env}
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET com ao menos 32 caracteres}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      CORS_ORIGIN: ${APP_URL:?defina APP_URL}
+      APP_URL: ${APP_URL:?defina APP_URL}
+      LOG_PRETTY: "false"
+      EMAIL_TRANSPORT: smtp
+      EMAIL_FROM: ${EMAIL_FROM:?defina EMAIL_FROM}
+      SMTP_HOST: ${SMTP_HOST:?defina SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      LEMBRETES_ENABLED: "true"
+    ports:
+      - "${APP_PORT:-3333}:3333"
+    volumes:
+      - petplus_backups:/app/backend/var/backups
+
+volumes:
+  petplus_db:
+  petplus_backups:

@@ -2,7 +2,7 @@
 
 Banco PostgreSQL utilizado pelo PetPlus para armazenar usuários, tutores, pets, profissionais, agenda, estoque, vendas, notificações e demais registros. O modelo acadêmico utiliza normalização, chaves estrangeiras, restrições, gatilhos e isolamento por petshop.
 
-Consulte o [README principal](../README.md) para a visão geral, o [backend](../backend/README.md) para configuração da API e o [frontend](../Prototipo_navegavel/README.md) para execução das telas.
+Consulte o [README principal](../README.md) para a visão geral, o [backend](../backend/README.md) para configuração da API e o [frontend](../frontend/README.md) para execução das telas.
 
 ## Artefatos de modelagem
 

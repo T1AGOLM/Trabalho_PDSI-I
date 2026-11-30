@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/var
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+**/tsconfig.tsbuildinfo
+.git
+.github
+Diagramas
+Documentação
+*.pdf
+*.png

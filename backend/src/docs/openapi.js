@@ -509,6 +509,16 @@ export const openapi = {
       patch: { tags: ['Configurações'], summary: 'Atualiza parâmetros (prazo de estorno, antecedências, pontos) — só GESTOR', responses: respostas(200) },
     },
     '/petshop/usuarios': { get: { tags: ['Configurações'], summary: 'Usuários da unidade e último acesso — só GESTOR', responses: respostas(200) } },
+    '/privacidade/meus-dados': {
+      get: {
+        tags: ['Privacidade'],
+        summary: 'Exporta os dados do próprio titular em JSON (LGPD) — RNF11',
+        responses: {
+          ...respostas(200),
+          200: { description: 'Arquivo JSON', content: { 'application/json': {} } },
+        },
+      },
+    },
     '/metrics': { get: { tags: ['Sistema'], summary: 'Métricas de processo e requisição (token ou GESTOR) — RNF17', responses: respostas(200) } },
     '/health/detalhado': { get: { tags: ['Sistema'], summary: 'Saúde com latência do banco, pool e fila — só GESTOR', responses: respostas(200) } },
   },

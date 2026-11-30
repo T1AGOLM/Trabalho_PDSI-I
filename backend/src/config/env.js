@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import path from 'node:path'
 import { z } from 'zod'
 
 /**
@@ -66,6 +67,9 @@ const schema = z.object({
   REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
   COOKIE_SECURE: booleano(false),
   COOKIE_DOMAIN: z.string().optional(),
+  /** Servir o build do frontend na mesma origem da API (recomendado em produção). */
+  SERVE_FRONTEND: booleano(false),
+  FRONTEND_DIST: z.string().default('../frontend/dist'),
 
   // --- Rate limiting ---------------------------------------------------
   RATE_LIMIT_ENABLED: booleano(true),
@@ -87,8 +91,14 @@ const schema = z.object({
    * Trocar por um provedor real é implementar um
    * novo adaptador em `src/services/email.service.js` — o resto não muda.
    */
-  EMAIL_TRANSPORT: z.enum(['console', 'arquivo']).default('console'),
+  EMAIL_TRANSPORT: z.enum(['console', 'arquivo', 'smtp']).default('console'),
   EMAIL_FROM: z.string().default('PetPlus <nao-responda@petplus.local>'),
+  /** Credenciais SMTP do provedor de e-mail transacional. */
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().max(65535).default(587),
+  SMTP_SECURE: booleano(false),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
   /** Pasta dos e-mails quando EMAIL_TRANSPORT=arquivo (caixa de saída inspecionável). */
   EMAIL_OUTBOX_DIR: z.string().default('var/emails'),
   /** Processador de lembretes em background (RF12/RF13). */
@@ -122,6 +132,16 @@ if (env.NODE_ENV === 'production') {
   }
   if (env.LOG_PRETTY) {
     erros.push('LOG_PRETTY deve ser false em produção (logs estruturados em JSON).')
+  }
+  if (!env.APP_URL.startsWith('https://')) {
+    erros.push('APP_URL deve usar https em produção (links de recuperação e origem pública).')
+  }
+  // Se o operador escolheu SMTP, a configuração precisa estar completa.
+  if (env.EMAIL_TRANSPORT === 'smtp' && !env.SMTP_HOST) {
+    erros.push('SMTP_HOST é obrigatório quando EMAIL_TRANSPORT=smtp.')
+  }
+  if (env.EMAIL_TRANSPORT === 'smtp' && (!env.EMAIL_FROM || env.EMAIL_FROM.includes('petplus.local'))) {
+    erros.push('EMAIL_FROM deve usar um domínio real verificado no provedor de e-mail.')
   }
   if (erros.length) throw new Error(`Configuração insegura para produção:\n${erros.map((e) => `  • ${e}`).join('\n')}`)
 }
@@ -160,6 +180,8 @@ export const config = {
     bodyLimit: env.BODY_LIMIT,
     trustProxy: env.TRUST_PROXY,
     requestTimeoutMs: env.REQUEST_TIMEOUT_MS,
+    serveFrontend: env.SERVE_FRONTEND,
+    frontendDist: path.resolve(process.cwd(), env.FRONTEND_DIST),
     cookie: {
       secure: env.COOKIE_SECURE,
       domain: env.COOKIE_DOMAIN,
@@ -190,6 +212,13 @@ export const config = {
     transport: env.EMAIL_TRANSPORT,
     from: env.EMAIL_FROM,
     outboxDir: env.EMAIL_OUTBOX_DIR,
+    smtp: {
+      host: env.SMTP_HOST,
+      port: env.SMTP_PORT,
+      secure: env.SMTP_SECURE,
+      user: env.SMTP_USER,
+      password: env.SMTP_PASSWORD,
+    },
   },
 
   lembretes: {

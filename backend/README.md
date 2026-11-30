@@ -40,7 +40,9 @@ O backend declara Node.js 20+; para executar também os testes que usam o Puppet
 | `CORS_ORIGIN` | Lista de origens permitidas; frontend local em `http://localhost:5173`. |
 | `APP_URL` | URL pública do frontend usada na construção do link de recuperação, independente do CORS. |
 | `EXPOR_TOKEN_RECUPERACAO` | `false` por padrão. Demonstração explícita fora de produção; produção ignora a flag. |
-| `EMAIL_TRANSPORT` | `console` ou `arquivo`, ambos transportes locais sem entrega de e-mail. |
+| `EMAIL_TRANSPORT` | `console`/`arquivo` em desenvolvimento; `smtp` entrega de verdade em produção. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Credenciais do provedor transacional quando `EMAIL_TRANSPORT=smtp`. |
+| `SERVE_FRONTEND` / `FRONTEND_DIST` | Serve o build do Vite na mesma origem da API. |
 | `LEMBRETES_ENABLED` | Habilita o agendador; pode ser desativado no ambiente isolado de testes. |
 
 A configuração completa e suas validações estão em [src/config/env.js](src/config/env.js). O `.env` real não deve ser versionado.
@@ -80,7 +82,7 @@ JWTs antigos sem `sid` precisam de renovação ou novo login. Limpar dados locai
 
 O banco guarda SHA-256 do token, com validade de 60 minutos e uso único. A redefinição consome o token e grava a senha na mesma transação da revogação das sessões.
 
-Os transportes `console` e `arquivo` não entregam um e-mail utilizável ao usuário. A implantação de um provedor de entrega continua pendente. Para demonstração local, antes de iniciar a API:
+Com `EMAIL_TRANSPORT=smtp` e as variáveis `SMTP_*` preenchidas, o link é entregue pelo provedor transacional. O conteúdo da fila é cifrado com AES-256-GCM e apagado após a entrega; os transportes `console` e `arquivo` continuam ocultando o link. Para demonstração local, antes de iniciar a API:
 
 ```powershell
 $env:EXPOR_TOKEN_RECUPERACAO = 'true'
@@ -112,7 +114,7 @@ A base local é `/api`. A lista completa de rotas e schemas está em `/api/docs`
 
 As coleções paginadas usam o envelope `{ dados, pagina, limite, total, paginas }`, com limite máximo de 100 por página. Nem todo endpoint é uma coleção paginada: horários livres, por exemplo, retornam array.
 
-O frontend carrega recursos conforme o perfil. A descrição antiga de uma carga única por `/bootstrap` não representa o fluxo atual. O [README da interface](../Prototipo_navegavel/README.md) descreve a organização do cliente HTTP e do cache.
+O frontend carrega recursos conforme o perfil. A descrição antiga de uma carga única por `/bootstrap` não representa o fluxo atual. O [README da interface](../frontend/README.md) descreve a organização do cliente HTTP e do cache.
 
 ## Migrações
 
@@ -166,14 +168,16 @@ As variáveis do terminal do teste não reconfiguram a API que já está rodando
 | `npm run e2e` | Navegador, API e banco; cria reservas, vendas e movimentações de estoque. |
 | `npm run verificar` | Executa unitários, reset e suítes integradas; recria o banco e exige ambiente descartável. |
 | `npm run reset` | Recria o esquema e carrega dados de demonstração. Não é comando de inicialização diária. |
+| `npm run criar-gestor` | Bootstrap do primeiro gestor em produção, sem contas de demonstração. |
+| `npm run backup` | Dump `pg_dump` restaurável em `var/backups/`. |
 
 Os resultados observados estão no [registro de validação do projeto](../README.md#validação-dos-ajustes). A validação mais recente dos fluxos essenciais inclui testes de aplicação, com resultados e limites registrados nesse guia.
 
 ## Limitações
 
-- Envio real de e-mail não implementado; a fila e o agendador existentes não equivalem a entrega por provedor externo.
-- A entrega real de e-mail e as operações de privacidade/backup pela interface ainda não estão concluídas.
-- A API possui paginação, rate limiting, renovação de sessão, logs estruturados e testes unitários; essas funcionalidades não devem constar como ausentes em uma lista de evolução.
+- O envio real depende de credenciais SMTP válidas; sem elas, o link fica nos transportes locais.
+- Notificações push não foram implementadas; os avisos usam e-mail.
+- A API possui paginação, rate limiting, renovação de sessão, logs estruturados, backup por script e testes unitários.
 - A revisão completa da interface móvel permanece pendente.
 ## Ajustes dos fluxos essenciais
 
@@ -184,7 +188,7 @@ Os resultados observados estão no [registro de validação do projeto](../READM
 
 ### Senha no cadastro administrativo de cliente
 
-A interface de cadastro pelo gestor envia `senha` em `POST /clientes`. Quando informada, a API aplica o mesmo schema de senha do cadastro público (8 a 72 caracteres, letra e número) e armazena somente o hash bcrypt. A confirmação não é enviada nem retornada. Por compatibilidade, consumidores antigos da API ainda podem omitir a senha; essas contas dependem da recuperação para definir uma senha conhecida. O envio real de e-mail continua pendente.
+A interface de cadastro pelo gestor envia `senha` em `POST /clientes`. Quando informada, a API aplica o mesmo schema de senha do cadastro público (8 a 72 caracteres, letra e número) e armazena somente o hash bcrypt. A confirmação não é enviada nem retornada. Por compatibilidade, consumidores antigos da API ainda podem omitir a senha; essas contas dependem da recuperação para definir uma senha conhecida. O envio real usa o provedor SMTP configurado.
 
 O teste de navegador com PostgreSQL também cobre cadastro pelo gestor, bloqueio de senha ausente/confirmação diferente e login do cliente criado com seu primeiro pet. Contas existentes não tiveram suas senhas alteradas.
 

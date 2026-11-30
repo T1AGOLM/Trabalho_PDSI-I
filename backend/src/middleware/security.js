@@ -62,8 +62,35 @@ const helmetDocs = helmet({
   },
 })
 
-export const cabecalhosSeguranca = (req, res, next) =>
-  (req.path.startsWith('/api/docs') ? helmetDocs : helmetApi)(req, res, next)
+/**
+ * Frontend estático (build Vite) servido pela própria API.
+ * O React usa estilos inline via atributos `style`, então `style-src`
+ * precisa de `'unsafe-inline'`; scripts continuam restritos à própria origem.
+ */
+const helmetFrontend = helmet({
+  ...baseHelmet,
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:'],
+      fontSrc: ["'self'", 'data:'],
+      connectSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      objectSrc: ["'none'"],
+    },
+  },
+})
+
+export const cabecalhosSeguranca = (req, res, next) => {
+  if (req.path.startsWith('/api/docs')) return helmetDocs(req, res, next)
+  if (config.http.serveFrontend && !req.path.startsWith('/api')) return helmetFrontend(req, res, next)
+  return helmetApi(req, res, next)
+}
 
 // ---------------------------------------------------------------------
 // CORS com allowlist
